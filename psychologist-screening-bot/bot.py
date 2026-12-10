@@ -149,10 +149,10 @@ def handle(update):
         elif data.startswith("start:"):
             kind=data.split(":")[1]
             send(chat,"Выберите режим. Если согласитесь на передачу, Ирине будут отправлены ваш результат, баллы и Telegram ID для ответа. Это чувствительные данные о здоровье. Можно пройти опрос без передачи результата.", {"inline_keyboard":[[{"text":"Согласен(на), отправить Ирине","callback_data":f"consent:{kind}"}],[{"text":"Только мне, без отправки","callback_data":f"private:{kind}"}]]})
-       elif data.startswith("consent:"):
-    begin(chat, data.split(":")[1], True, q.get("from", {}))
-elif data.startswith("private:"):
-    begin(chat, data.split(":")[1], False, q.get("from", {}))
+        elif data.startswith("consent:"):
+            begin(chat, data.split(":")[1], True, q.get("from", {}))
+        elif data.startswith("private:"):
+            begin(chat, data.split(":")[1], False, q.get("from", {}))
         elif data.startswith("ans:") and chat in sessions:
             s=sessions[chat]; choice=int(data.split(":")[1])
             s["answers"].append(choice); s["index"]+=1
