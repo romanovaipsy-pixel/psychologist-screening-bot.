@@ -55,8 +55,18 @@ def send(chat, text, markup=None):
 def keyboard(options, prefix):
     return {"inline_keyboard": [[{"text": t, "callback_data": f"{prefix}:{i}"}] for i,t in enumerate(options)]}
 
-def begin(chat, kind, share=False):
-    sessions[chat] = {"kind":kind,"index":0,"answers":[],"share":share}
+def begin(chat, kind, share=False, user=None):
+    user = user or {}
+    sessions[chat] = {
+        "kind": kind,
+        "index": 0,
+        "answers": [],
+        "share": share,
+        "user_id": user.get("id", chat),
+        "first_name": user.get("first_name", ""),
+        "last_name": user.get("last_name", ""),
+        "username": user.get("username", ""),
+    }
     intro = ("Опросник на депрессивные симптомы. Оцените самочувствие за последнюю неделю, включая сегодня. Это скрининг, не диагноз. Ответы обрабатываются только во время прохождения и не сохраняются." if kind=="d" else "Опросник тревоги. Оцените, насколько каждый симптом беспокоил вас за последнюю неделю, включая сегодня. Это скрининг, не диагноз. Ответы обрабатываются только во время прохождения и не сохраняются.")
     send(chat, intro)
     ask(chat)
@@ -88,11 +98,38 @@ def result(chat):
         level=anxiety_level(score)
         text=f"Опрос завершён. Результат: {level}. Это не диагноз; результат важно обсуждать с квалифицированным специалистом."
     if s.get("share"):
-        notice = (f"Результат опроса. Telegram ID: {chat}.\n"
-                  f"Шкала: {'депрессивные симптомы' if kind=='d' else 'тревога'}.\n"
-                  f"Баллы: {score}.\nИнтерпретация: {level}.\n"
-                  "Пользователь предварительно согласился передать результат.")
-        call("sendMessage", {"chat_id": PRACTITIONER_CHAT_ID, "text": notice})
+        name = " ".join(
+            part for part in (s.get("first_name"), s.get("last_name")) if part
+        ) or "Имя не указано"
+        username = s.get("username")
+        user_id = s.get("user_id", chat)
+
+        profile_url = (
+            f"https://t.me/{username}"
+            if username
+            else f"tg://user?id={user_id}"
+        )
+        profile_label = f"@{username}" if username else "Открыть профиль в Telegram"
+
+        notice = (
+            f"Результат опроса.\n"
+            f"Имя: {name}.\n"
+            f"Telegram ID: {user_id}.\n"
+            f"Шкала: {'депрессивные симптомы' if kind == 'd' else 'тревога'}.\n"
+            f"Баллы: {score}.\n"
+            f"Интерпретация: {level}.\n"
+            "Пользователь согласился передать результат."
+        )
+        call("sendMessage", {
+            "chat_id": PRACTITIONER_CHAT_ID,
+            "text": notice,
+            "reply_markup": json.dumps({
+                "inline_keyboard": [[{
+                    "text": profile_label,
+                    "url": profile_url
+                }]]
+            }, ensure_ascii=False)
+        })
     text += "\n\nЕсли хотите, можно записаться на разбор результата."
     send(chat,text,{"inline_keyboard":[[{"text":"Записаться на разбор результатов","url":CONTACT}],[{"text":"Пройти другой опрос","callback_data":"menu"}]]})
 
@@ -112,8 +149,10 @@ def handle(update):
         elif data.startswith("start:"):
             kind=data.split(":")[1]
             send(chat,"Выберите режим. Если согласитесь на передачу, Ирине будут отправлены ваш результат, баллы и Telegram ID для ответа. Это чувствительные данные о здоровье. Можно пройти опрос без передачи результата.", {"inline_keyboard":[[{"text":"Согласен(на), отправить Ирине","callback_data":f"consent:{kind}"}],[{"text":"Только мне, без отправки","callback_data":f"private:{kind}"}]]})
-        elif data.startswith("consent:"): begin(chat,data.split(":")[1],True)
-        elif data.startswith("private:"): begin(chat,data.split(":")[1],False)
+       elif data.startswith("consent:"):
+    begin(chat, data.split(":")[1], True, q.get("from", {}))
+elif data.startswith("private:"):
+    begin(chat, data.split(":")[1], False, q.get("from", {}))
         elif data.startswith("ans:") and chat in sessions:
             s=sessions[chat]; choice=int(data.split(":")[1])
             s["answers"].append(choice); s["index"]+=1
